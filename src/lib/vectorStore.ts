@@ -5,7 +5,6 @@
  */
 
 import { EMBEDDING_MODEL_ID, type EmbeddedChunk } from "./embedder";
-import { EMBEDDING_TEXT_VERSION } from "./embeddingText";
 import type { CodeChunk } from "./chunker";
 import { binarize } from "./quantize";
 import { buildResolveFileData, type GraphResolveFileData } from "./graphExpansion";
@@ -16,8 +15,6 @@ interface CachedRepoBlob {
 	sha: string;
 	timestamp: number;
 	embeddingModel?: string;
-	/** EMBEDDING_TEXT_VERSION the vectors were built with. Absent before the version existed. */
-	embeddingText?: number;
 	chunks: EmbeddedChunk[];
 	graph?: StoredRepoGraph;
 	/** Raw file text keyed by path. Absent on indexes built before file storage existed. */
@@ -37,7 +34,6 @@ export interface PartialProgress {
 	sha: string;
 	timestamp: number;
 	embeddingModel?: string;
-	embeddingText?: number;
 	phase: "chunking" | "embedding";
 	indexablePaths?: string[];
 	allChunks?: CodeChunk[];
@@ -66,13 +62,8 @@ export interface SearchResult {
 	embedding?: number[];
 }
 
-/**
- * A stored index is only usable if its vectors came from the same model fed the
- * same text. Either one changing puts the vectors in a different space, and
- * mixing them with new query vectors would quietly wreck retrieval.
- */
-export function isCompatibleIndex(data: { embeddingModel?: unknown; embeddingText?: unknown }): boolean {
-	return data.embeddingModel === EMBEDDING_MODEL_ID && (data.embeddingText ?? 0) === EMBEDDING_TEXT_VERSION;
+export function isCompatibleEmbeddingModel(embeddingModel: unknown): boolean {
+	return typeof embeddingModel === "string" && embeddingModel === EMBEDDING_MODEL_ID;
 }
 
 /**
@@ -224,7 +215,7 @@ export class VectorStore {
 					if (
 						data &&
 						data.sha &&
-						isCompatibleIndex(data) &&
+						isCompatibleEmbeddingModel(data.embeddingModel) &&
 						Array.isArray(data.chunks)
 					) {
 						resolve({
@@ -305,7 +296,6 @@ export class VectorStore {
 			sha,
 			timestamp: Date.now(),
 			embeddingModel: EMBEDDING_MODEL_ID,
-			embeddingText: EMBEDDING_TEXT_VERSION,
 			chunks: this.chunks,
 			graph: this.graph,
 			files: this.getFiles(),
@@ -364,7 +354,6 @@ export class VectorStore {
 			...data,
 			timestamp: Date.now(),
 			embeddingModel: EMBEDDING_MODEL_ID,
-			embeddingText: EMBEDDING_TEXT_VERSION,
 		};
 		return new Promise((resolve, reject) => {
 			const request = indexedDB.open("gitask-cache", 1);
@@ -412,7 +401,7 @@ export class VectorStore {
 					if (
 						data &&
 						data.sha === currentSha &&
-						isCompatibleIndex(data)
+						isCompatibleEmbeddingModel(data.embeddingModel)
 					) {
 						resolve(data);
 					} else {
@@ -471,7 +460,7 @@ export class VectorStore {
 					if (
 						data &&
 						data.sha === currentSha &&
-						isCompatibleIndex(data)
+						isCompatibleEmbeddingModel(data.embeddingModel)
 					) {
 						this.chunks = data.chunks;
 						this.graph = data.graph || {};

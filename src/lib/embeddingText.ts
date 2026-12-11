@@ -1,27 +1,23 @@
 /**
- * What a chunk is embedded as.
+ * An alternative text to embed a chunk as: its file path and symbol name ahead
+ * of the code. Benchmark-only — the app embeds raw `chunk.code`.
  *
- * all-MiniLM is a sentence model. It was trained on prose, and it reads at most
- * 512 tokens of whatever it is given, so a long function is embedded from its
- * first few dozen lines. Embedding the raw code means the vector rests on syntax
- * and on identifiers the tokenizer shreds into sub-word pieces.
+ * The idea (from Greptile's write-ups) is that all-MiniLM is a sentence model
+ * that reads at most 512 tokens, so leading with the most prose-like text a
+ * chunk has should help. Measured with scripts/csn/embed_local.run.ts and
+ * scripts/eval-retrieval/bench.run.ts, full pipeline, Recall@5 change:
  *
- * So the chunk goes in behind a short header: the file path and the symbol it
- * defines, with the symbol also spelled out as words. That puts the most
- * descriptive text the chunk has at the front, where truncation cannot reach it.
+ *   CodeSearchNet JavaScript (2000 q)   +0.7 pts  (95% CI -0.8 to +2.1)
+ *   CodeSearchNet Python (2000 q)       -1.4 pts  (95% CI -2.9 to +0.1)
+ *   authored eval, 45 q                 +2.9 pts  (all of it from gitask's
+ *                                                  15; flask, requests flat)
  *
- * Only the vector sees this. BM25, the grep tool and the context handed to the
- * LLM all keep using `chunk.code`.
+ * Dropping the path-only header on symbol-less chunks removes the Python loss
+ * and the gitask gain with it. Nothing here beat raw code consistently, so it
+ * stays out of the indexer.
  */
 
 import type { CodeChunk } from "./chunker";
-
-/**
- * Bump when the text format changes. Cached indexes are keyed on it alongside
- * the model id, because vectors built from a different text are a different
- * vector space even when the model is the same.
- */
-export const EMBEDDING_TEXT_VERSION = 1;
 
 /** Chunk kinds whose name is a counter we made up, not a symbol from the code. */
 const UNNAMED_NODE_TYPES = new Set(["text_chunk", "file_summary", "directory_summary"]);
