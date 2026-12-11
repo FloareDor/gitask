@@ -47,7 +47,13 @@ function checkout(repo: string, ref: string): string {
 		mkdirSync(CLONE_DIR, { recursive: true });
 		execFileSync("git", ["clone", "--quiet", "--filter=blob:none", `https://github.com/${repo}.git`, dir]);
 	}
-	execFileSync("git", ["-C", dir, "checkout", "--quiet", "--detach", ref]);
+	try {
+		execFileSync("git", ["-C", dir, "checkout", "--quiet", "--detach", ref], { stdio: "pipe" });
+	} catch {
+		// Some eval refs aren't reachable from any branch, so a clone doesn't have
+		// them, and git won't fetch an abbreviated sha.
+		throw new Error(`${repo}: ${ref} is not in the clone. Fetch it by full sha: git -C ${dir} fetch origin <sha>`);
+	}
 	return dir;
 }
 
