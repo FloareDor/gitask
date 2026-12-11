@@ -12,6 +12,7 @@
  */
 
 import type { CodeChunk } from "./chunker";
+import { chunkEmbeddingText } from "./embeddingText";
 import { detectWebGPUAvailability, type WebGPUAvailability } from "./webgpu";
 import { recordEmbedding } from "./metrics";
 
@@ -436,7 +437,7 @@ async function embedChunksParallel(
 				worker.postMessage({
 					type: "embed",
 					requestId: workerIdx,
-					texts: partition.map((c) => c.code),
+					texts: partition.map(chunkEmbeddingText),
 					batchSize,
 				});
 			})
@@ -488,7 +489,7 @@ export async function embedChunks(
 		if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 
 		const batch = chunks.slice(i, i + batchSize);
-		const embeddings = await embedTexts(batch.map((chunk) => chunk.code));
+		const embeddings = await embedTexts(batch.map(chunkEmbeddingText));
 		if (embeddings.length !== batch.length) {
 			throw new Error(
 				`Embedding batch size mismatch: expected ${batch.length}, got ${embeddings.length}.`

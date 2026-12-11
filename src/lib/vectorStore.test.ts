@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { isCompatibleEmbeddingModel, VectorStore } from "./vectorStore";
+import { isCompatibleIndex, VectorStore } from "./vectorStore";
 import type { EmbeddedChunk } from "./embedder";
 import { EMBEDDING_MODEL_ID } from "./embedder";
+import { EMBEDDING_TEXT_VERSION } from "./embeddingText";
 
 describe("VectorStore", () => {
 	let store: VectorStore;
@@ -90,9 +91,13 @@ describe("VectorStore", () => {
 		expect(store.getFile("a.ts")).toBeUndefined();
 	});
 
-	it("treats only the active embedding model as cache-compatible", () => {
-		expect(isCompatibleEmbeddingModel(EMBEDDING_MODEL_ID)).toBe(true);
-		expect(isCompatibleEmbeddingModel("Xenova/all-MiniLM-L6-v2")).toBe(false);
-		expect(isCompatibleEmbeddingModel(undefined)).toBe(false);
+	it("accepts a cached index only for the active model and embedding text", () => {
+		const current = { embeddingModel: EMBEDDING_MODEL_ID, embeddingText: EMBEDDING_TEXT_VERSION };
+		expect(isCompatibleIndex(current)).toBe(true);
+		expect(isCompatibleIndex({ ...current, embeddingModel: "Xenova/all-MiniLM-L6-v2" })).toBe(false);
+		expect(isCompatibleIndex({ ...current, embeddingModel: undefined })).toBe(false);
+		expect(isCompatibleIndex({ ...current, embeddingText: EMBEDDING_TEXT_VERSION + 1 })).toBe(false);
+		// Indexes from before the text version existed embedded raw code.
+		expect(isCompatibleIndex({ embeddingModel: EMBEDDING_MODEL_ID })).toBe(false);
 	});
 });
