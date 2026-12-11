@@ -13,6 +13,10 @@
  * model, which also checks how closely its q8 vectors agree with the fp32
  * vectors the corpus was scored with.
  *
+ * CSN_EMBED_TEXT picks which chunk vectors to score (see embed_local.run.ts):
+ * "code" (the default) or "header". Results for "header" are written with a
+ * `.header` suffix so the two runs sit side by side.
+ *
  *   npx vitest run --config scripts/csn/vitest.config.mts scripts/csn/bench.run.ts
  */
 
@@ -37,6 +41,8 @@ const ROOT = resolve(__dirname, "../..");
 const LANGUAGES = (process.env.CSN_LANGUAGES ?? "python,javascript").split(",");
 const QUERY_LIMIT = Number(process.env.CSN_QUERY_LIMIT ?? "0") || Infinity;
 const EMBED_LATENCY_QUERIES = Number(process.env.CSN_EMBED_LATENCY_QUERIES ?? "200");
+const EMBED_TEXT = process.env.CSN_EMBED_TEXT ?? "code";
+const VARIANT_SUFFIX = EMBED_TEXT === "code" ? "" : `.${EMBED_TEXT}`;
 const OUT_DIR = resolve(ROOT, "context/csn-benchmark");
 const DIMS = 384;
 /** Chunks requested per query; enough to fill ten distinct functions. */
@@ -240,7 +246,7 @@ it("runs the CodeSearchNet retrieval benchmark", async () => {
 	for (const lang of LANGUAGES) {
 		const dir = resolve(ROOT, ".context/csn", lang);
 		const chunkRows = readJsonl<ChunkRow>(resolve(dir, "chunks.jsonl"));
-		const chunkVectors = readVectors(resolve(dir, "chunk_embeddings.f32"), chunkRows.length);
+		const chunkVectors = readVectors(resolve(dir, `chunk_embeddings${VARIANT_SUFFIX}.f32`), chunkRows.length);
 		const allQueries = readJsonl<QueryRow>(resolve(dir, "queries.jsonl"));
 		const allQueryVectors = readVectors(resolve(dir, "query_embeddings.f32"), allQueries.length);
 		const queries = allQueries.slice(0, QUERY_LIMIT);
@@ -309,17 +315,18 @@ it("runs the CodeSearchNet retrieval benchmark", async () => {
 				? "text fallback (shipped Python grammar fails to load; see chunk.run.ts)"
 				: "tree-sitter AST",
 			embeddingModel: "all-MiniLM-L12-v2, fp32, 512-token truncation",
+			chunkText: EMBED_TEXT === "code" ? "raw chunk code" : "path + symbol header, then code (chunkEmbeddingText)",
 			indexBytes: { float32: chunks.length * DIMS * 4, binary: chunks.length * (DIMS / 8) },
 			latencyHost: `Node ${process.version}, ${process.platform}`,
 			queryEmbedding,
 		};
 
 		writeFileSync(
-			resolve(OUT_DIR, `${lang}.json`),
+			resolve(OUT_DIR, `${lang}${VARIANT_SUFFIX}.json`),
 			JSON.stringify({ meta, results: results.map(({ ranks, ...rest }) => ({ ...rest, ranks })), deltas }, null, 2)
 		);
 		sections.push(renderMarkdown(lang, meta, results, deltas));
 	}
 
-	writeFileSync(resolve(OUT_DIR, "results.generated.md"), sections.join("\n"));
+	writeFileSync(resolve(OUT_DIR, `results${VARIANT_SUFFIX}.generated.md`), sections.join("\n"));
 });
